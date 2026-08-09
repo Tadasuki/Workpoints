@@ -1127,7 +1127,7 @@ const I18N = {
     fDate:"日期", fStart:"开始时间（可选）", fEnd:"结束时间（可选）", fHours:"耗时（小时）", fOrders:"单数 *", fNote:"备注（可选）",
     fPreview:"预计收入", fAdd:"添加记录", errOrders:"请输入至少 1 单",
     tableTitle:"工作记录", tableSub:"每条记录 · 一次工作时段",
-    thDate:"日期", thSession:"时段", thOrders:"单数", thTime:"耗时", thEarn:"收入", thNote:"备注", thOp:"",
+    thDate:"日期", thSession:"完成时间", thOrders:"单数", thTime:"耗时", thEarn:"收入", thNote:"备注", thOp:"",
     empty:"还没有记录。添加一笔工作，开始积累。",
     toastAdded:"已添加记录", toastDeleted:"已删除记录", toastUndo:"撤销",
     toastCleared:"已清空全部数据", toastImported:"导入成功 · 共 {n} 条", toastExported:"已导出备份",
@@ -1157,7 +1157,7 @@ const I18N = {
     thLedger:"账本", ledgerDragHint:"拖动调整宽度",
     recFilter:"筛选", recClear:"清除筛选",
     recFilterTitle:"按日期筛选", recFilterSub:"只看这段时间的工作记录", recFilterSince:"自 {d} 起", recFilterUntil:"至 {d} 止",
-    recSort:"排序", recSortTitle:"排序方式", recSortDate:"日期", recSortEarn:"收入", recSortDur:"耗时", recSortAsc:"升序", recSortDesc:"降序",
+    recSort:"排序", recSortTitle:"排序方式", recSortDate:"完成时间", recSortEarn:"收入", recSortDur:"耗时", recSortAsc:"升序", recSortDesc:"降序",
     recPrev:"上一页", recNext:"下一页", recPage:"第 {n} 页", recJump:"页码", recNoMatch:"没有符合条件的工作记录"
   },
   en: {
@@ -1181,7 +1181,7 @@ const I18N = {
     fDate:"Date", fStart:"Start time (optional)", fEnd:"End time (optional)", fHours:"Duration (hours)", fOrders:"Orders *", fNote:"Note (optional)",
     fPreview:"Estimated", fAdd:"Add entry", errOrders:"Enter at least 1 order",
     tableTitle:"Work records", tableSub:"One entry per work session",
-    thDate:"Date", thSession:"Session", thOrders:"Orders", thTime:"Time", thEarn:"Earned", thNote:"Note", thOp:"",
+    thDate:"Date", thSession:"End time", thOrders:"Orders", thTime:"Time", thEarn:"Earned", thNote:"Note", thOp:"",
     empty:"No entries yet. Add your first work session to get started.",
     toastAdded:"Entry added", toastDeleted:"Entry deleted", toastUndo:"Undo",
     toastCleared:"All data cleared", toastImported:"Imported · {n} entries", toastExported:"Backup exported",
@@ -1211,7 +1211,7 @@ const I18N = {
     thLedger:"Ledger", ledgerDragHint:"Drag to resize",
     recFilter:"Filter", recClear:"Clear filter",
     recFilterTitle:"Filter by date", recFilterSub:"Only show work from this time range", recFilterSince:"From {d}", recFilterUntil:"Through {d}",
-    recSort:"Sort", recSortTitle:"Sort by", recSortDate:"Date", recSortEarn:"Earned", recSortDur:"Time", recSortAsc:"Ascending", recSortDesc:"Descending",
+    recSort:"Sort", recSortTitle:"Sort by", recSortDate:"End time", recSortEarn:"Earned", recSortDur:"Time", recSortAsc:"Ascending", recSortDesc:"Descending",
     recPrev:"Previous", recNext:"Next", recPage:"Page {n}", recJump:"Page", recNoMatch:"No matching work records"
   }
 };
@@ -1452,6 +1452,11 @@ function entryEndMs(e){
     return d.setHours(e.endHour, 0, 0, 0);
   }
   return startMs;
+}
+function entryHasTime(e){ return e.startHour != null || e.endHour != null || entryMinutes(e) > 0; }
+function fmtClock(ms){
+  const d = new Date(ms);
+  return String(d.getHours()).padStart(2,"0") + ":" + String(d.getMinutes()).padStart(2,"0");
 }
 function fmtEntryDuration(e){ return e && e.hours != null ? fmtHoursValue(e.hours) : fmtDur(e && e.minutes); }
 function fmtDay(d){
@@ -2378,7 +2383,6 @@ function renderTable(){
     return;
   }
   const list = all.slice((page-1)*TABLE_PAGE_SIZE, page*TABLE_PAGE_SIZE);
-  const zh = isZH();
   const merged = state.viewIds.length > 1;
   const ledgerName = id => { const l = ledgerById(id); return l ? l.name : ""; };
   const head = '<table class="rec-table"><thead><tr>'+
@@ -2388,11 +2392,11 @@ function renderTable(){
   const rows = list.map(e => {
     const ts = new Date(e.ts);
     const earn = entryCny(e);
-    const ses = e.startHour != null || e.endHour != null ? t("segs")[hIdx(e)] : (zh ? "—" : "—");
+    const ses = entryHasTime(e) ? fmtClock(entryEndMs(e)) : "—";
     return '<tr>' +
       (merged ? '<td><span class="ledger-tag" title="'+esc(ledgerName(e._ledgerId))+'">'+esc(ledgerName(e._ledgerId))+'</span></td>' : "") +
       '<td class="mono">'+fmtDay(ts)+'</td>' +
-      '<td>'+ses+'</td>' +
+      '<td class="mono">'+ses+'</td>' +
       '<td class="mono">'+numFmt(e.orders)+'</td>' +
       '<td class="mono">'+fmtEntryDuration(e)+'</td>' +
       '<td class="mono" style="font-weight:600">'+fmtMoney(earn)+'</td>' +
