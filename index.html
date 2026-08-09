@@ -1441,16 +1441,16 @@ function fmtHoursValue(hours){
 function entryMinutes(e){
   return e && e.hours != null ? Math.max(0, Number(e.hours)||0) * 60 : Math.max(0, Number(e && e.minutes)||0);
 }
-/* 完成时间（毫秒）：开始时间 + 耗时；无耗时但有结束时段则用结束时段，支持跨午夜 */
+/* 完成时间（毫秒）：结束时间优先（结束时间就是完成时间，含分钟精度，支持跨午夜）；无结束时段则用 开始+耗时，最后退回开始时间 */
 function entryEndMs(e){
   const startMs = e.ts ? new Date(e.ts).getTime() : 0;
-  const durMin = entryMinutes(e);
-  if(durMin > 0) return startMs + durMin * 60000;
   if(e.endHour != null){
     const d = new Date(startMs);
     if(e.startHour != null && e.endHour < e.startHour) d.setDate(d.getDate() + 1);
-    return d.setHours(e.endHour, 0, 0, 0);
+    return d.setHours(e.endHour, e.endMin != null ? e.endMin : 0, 0, 0);
   }
+  const durMin = entryMinutes(e);
+  if(durMin > 0) return startMs + durMin * 60000;
   return startMs;
 }
 function entryHasTime(e){ return e.startHour != null || e.endHour != null || entryMinutes(e) > 0; }
@@ -2438,7 +2438,8 @@ function delEntry(id){
 }
 
 /* ---------- 表单 ---------- */
-/* 时间三件套：开始 / 结束 / 耗时。知道任意两个即可推出第三个，自动补全剩余字段。 */
+/* 时间三件套：开始 / 结束 / 耗时。知道任意两个即可推出第三个，自动补全剩余字段。
+   例外：已填开始+结束时不回填耗时——结束时间就是完成时间，耗时不强制填入。 */
 function timeToMin(v){ if(!v) return null; const [h,m] = v.split(":").map(Number); return h*60 + m; }
 function timeStr(min){ min = ((min % 1440) + 1440) % 1440; return String(Math.floor(min/60)).padStart(2,"0") + ":" + String(min%60).padStart(2,"0"); }
 function syncTimeFields(changed){
@@ -2463,8 +2464,7 @@ function syncTimeFields(changed){
   } else if(!hasE){
     inEnd.value = timeStr(s + hVal * 60);
   } else if(!hasH){
-    const h = diffHours();
-    inHours.value = h > 0 ? String(h) : "";
+    // 已有开始+结束：结束时间即完成时间，不回填耗时
   } else if(changed === "hours"){
     inEnd.value = timeStr(s + hVal * 60);
   } else {
@@ -2493,8 +2493,7 @@ function initForm(){
     const date = document.getElementById("inDate").value;
     const start = document.getElementById("inStart").value;
     const end = document.getElementById("inEnd").value;
-    const hours = Math.max(0, +document.getElementById("inHours").value || 0);
-    const minutes = hours * 60;
+    let hours = Math.max(0, +document.getElementById("inHours").value || 0);
     const orders = +document.getElementById("inOrders").value;
     if(!date || !orders || orders < 1){ toast(t("errOrders")); return; }
     const led = ledgerById(state.activeId) || state.ledgers[0];
@@ -2504,6 +2503,12 @@ function initForm(){
     const [eh, em] = end ? end.split(":").map(Number) : [];
     const startHour = sh != null ? sh : null;
     const endHour = eh != null ? eh : null;
+    const endMin = em != null ? em : null;
+    // 结束时间即完成时间；只填了开始+结束而没填耗时 → 自动推导耗时（供耗时列与图表统计）
+    if(hours === 0 && startHour != null && endHour != null){
+      hours = Math.round((((eh*60+em) - (sh*60+sm) + 1440) % 1440) / 60 * 100) / 100;
+    }
+    const minutes = hours * 60;
     // 以开始时间为锚点（无开始则以结束时间），保留分钟精度，便于按完成时间排序
     const anchorHour = startHour != null ? startHour : (endHour != null ? endHour : 12);
     const anchorMin = start ? sm : (end ? em : 0);
@@ -2511,7 +2516,7 @@ function initForm(){
     const entry = {
       id: "e"+Date.now().toString(36)+Math.floor(Math.random()*1e4),
       ts: new Date(ts).toISOString(),
-      date, startHour, endHour, hours, minutes, orders,
+      date, startHour, endHour, endMin, hours, minutes, orders,
       currency: formCurrency(),
       note: document.getElementById("inNote").value.trim()
     };
